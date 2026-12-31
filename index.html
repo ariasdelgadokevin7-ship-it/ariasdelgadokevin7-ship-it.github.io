@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Calculadora</title>
+<meta name="claude:search" content="Calculadora básica para el celular con suma, resta, multiplicación, división, porcentaje y cambio de signo. Teclas grandes en colores oscuros con operaciones en ámbar. También funciona con el teclado.">
+<meta name="theme-color" content="#14182B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#EEF0F6; --panel:#FFFFFF; --key:#E3E7F2; --keytext:#14182B; --op:#F2A100; --optext:#14182B;
+  --clear:#E5365F; --eq:#0FA37F; --muted:#6B7391; --display:#14182B;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0D1020; --panel:#14182B; --key:#232A47; --keytext:#F1F3FA; --op:#FFB703; --optext:#14182B;
+    --clear:#EF476F; --eq:#06D6A0; --muted:#8F98BD; --display:#F1F3FA;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0D1020; --panel:#14182B; --key:#232A47; --keytext:#F1F3FA; --op:#FFB703; --optext:#14182B;
+  --clear:#EF476F; --eq:#06D6A0; --muted:#8F98BD; --display:#F1F3FA;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);font-family:'Space Grotesk',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-end}
+.calc{width:100%;max-width:420px;height:100%;max-height:820px;display:flex;flex-direction:column;padding:16px;gap:14px}
+.screen{flex:1;min-height:120px;background:var(--panel);border-radius:28px;padding:20px 24px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;overflow:hidden}
+.expr{color:var(--muted);font-size:1.1rem;min-height:1.4em;max-width:100%;overflow-x:auto;white-space:nowrap}
+.val{color:var(--display);font-weight:500;font-size:3.6rem;line-height:1.1;max-width:100%;overflow-x:auto;white-space:nowrap}
+.val.err{color:var(--clear);font-size:1.8rem}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+button{font:inherit;font-size:1.6rem;font-weight:500;border:0;border-radius:22px;height:68px;background:var(--key);color:var(--keytext);cursor:pointer;transition:transform .08s}
+button:active{transform:scale(.94)}
+button:focus-visible{outline:3px solid var(--op);outline-offset:2px}
+.op{background:var(--op);color:var(--optext);font-weight:700}
+.clr{background:var(--clear);color:#fff;font-weight:700}
+.eq{background:var(--eq);color:#07241c;font-weight:700}
+.zero{grid-column:span 2}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main class="calc">
+  <section class="screen" aria-live="polite">
+    <div class="expr" id="expr"></div>
+    <div class="val" id="val">0</div>
+  </section>
+  <section class="keys" id="keys">
+    <button class="clr" data-k="C" aria-label="Borrar todo">C</button>
+    <button data-k="±" aria-label="Cambiar signo">±</button>
+    <button data-k="%" aria-label="Porcentaje">%</button>
+    <button class="op" data-k="/" aria-label="Dividir">÷</button>
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+    <button class="op" data-k="*" aria-label="Multiplicar">×</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+    <button class="op" data-k="-" aria-label="Restar">−</button>
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+    <button class="op" data-k="+" aria-label="Sumar">+</button>
+    <button class="zero" data-k="0">0</button>
+    <button data-k="." aria-label="Punto decimal">.</button>
+    <button data-k="⌫" aria-label="Borrar último dígito">⌫</button>
+    <button class="eq" data-k="=" style="grid-column:1 / -1">=</button>
+  </section>
+</main>
+<script>
+(function(){
+  var cur='0', acc=[], justEq=false;
+  var exprEl=document.getElementById('expr'), valEl=document.getElementById('val');
+  var sym={'*':'×','/':'÷','-':'−','+':'+'};
+  function fmt(s){
+    if(s==='Error')return s;
+    var neg=s[0]==='-', p=(neg?s.slice(1):s).split('.');
+    p[0]=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,',');
+    return (neg?'-':'')+p.join('.');
+  }
+  function render(err){
+    valEl.textContent=err?'Algo salió mal':fmt(cur);
+    valEl.className='val'+(err?' err':'');
+    exprEl.textContent=acc.map(function(t){return sym[t]||fmt(t)}).join(' ');
+  }
+  function clean(n){return String(parseFloat(n.toPrecision(12)))}
+  function compute(tokens){
+    var s=tokens.join('');
+    if(!/^[0-9+\-*/.]+$/.test(s))return null;
+    try{var r=Function('"use strict";return ('+s+')')();
+      return (isFinite(r))?clean(r):null}catch(e){return null}
+  }
+  function press(k){
+    if(/\d/.test(k)){
+      if(justEq){cur='0';acc=[];justEq=false}
+      if(cur==='0')cur=k; else if(cur.replace(/[-.]/g,'').length<15)cur+=k;
+    }else if(k==='.'){
+      if(justEq){cur='0';acc=[];justEq=false}
+      if(cur.indexOf('.')<0)cur+='.';
+    }else if('+-*/'.indexOf(k)>=0){
+      justEq=false;
+      acc.push(cur,k);cur='0';
+    }else if(k==='='){
+      if(!acc.length)return;
+      var r=compute(acc.concat(cur));
+      if(r===null){acc=[];cur='0';render(true);return}
+      acc=acc.concat(cur,'=');var done=r;
+      exprEl.textContent=acc.map(function(t){return t==='='?'=':(sym[t]||fmt(t))}).join(' ');
+      cur=done;acc=[];justEq=true;
+      valEl.textContent=fmt(cur);valEl.className='val';return;
+    }else if(k==='C'){cur='0';acc=[];justEq=false}
+    else if(k==='⌫'){cur=cur.length>1&&cur!=='Error'?cur.slice(0,-1):'0';if(cur==='-')cur='0'}
+    else if(k==='±'){if(cur!=='0')cur=cur[0]==='-'?cur.slice(1):'-'+cur}
+    else if(k==='%'){cur=clean(parseFloat(cur)/100)}
+    render(false);
+  }
+  document.getElementById('keys').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(b)press(b.getAttribute('data-k'));
+  });
+  document.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(/^[0-9]$/.test(k)||'+-*/.%'.indexOf(k)>=0)press(k);
+    else if(k==='Enter'||k==='='){e.preventDefault();press('=')}
+    else if(k==='Backspace')press('⌫');
+    else if(k==='Escape')press('C');
+  });
+  render(false);
+})();
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+</script>
+</body>
+</html>
